@@ -1,21 +1,23 @@
-import { mkdir, readdir, readFile, stat, writeFile, unlink, lstat, open } from 'node:fs/promises';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AppError, ERR } from '../domain/errors.js';
 import { backupKey, decryptBackup, encryptBackup } from './backup-crypto.js';
 import type { Pool } from 'pg';
 import type { AuditRepository } from '../infrastructure/repositories/audit.repository.js';
+import {
+  DiskFileStore,
+  asFileStore,
+  type FileStore,
+} from '../infrastructure/storage/file-store.js';
 
 /**
  * النسخ الاحتياطي والاسترجاع (Module 6) — محلي بالكامل (Q16):
  * نسخة = ملف مشفر واحد بكل جداول الأعمال (بما فيها مستخدمو وتجزئات كلماتهم —
- * الملف سري للنظام) في backend/storage/backups، والاسترجاع معاملة واحدة
- * (TRUNCATE + إعادة إدراج + ضبط العدّادات) — تعمل دون أي أداة خارجية.
+ * الملف سري للنظام) في مخزن النسخ (قرص محلي أو قاعدة البيانات)، والاسترجاع
+ * معاملة واحدة (TRUNCATE + إعادة إدراج + ضبط العدّادات) — تعمل دون أي أداة خارجية.
  * جلسات الدخول لا تُسترجع (الجميع يعيد الدخول بعد الاسترجاع — قاعدة أمنية).
  */
 
-const BACKUP_DIR = path.resolve('storage/backups');
-const UPLOAD_DIR = path.resolve('storage/uploads');
 const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
 const MAX_UPLOAD_FILES = 2_000;
 const FILE_NAME = /^[A-Za-z0-9._-]{1,255}$/;
@@ -152,40 +154,40 @@ const safeName = (name: string): string => {
 };
 
 export class BackupService {
+  private readonly backupStore: FileStore;
+  private readonly uploadStore: FileStore;
+
   constructor(
     private readonly pool: Pool,
     private readonly audit: AuditRepository,
-    private readonly backupDir = BACKUP_DIR,
-    private readonly uploadDir = UPLOAD_DIR,
-  ) {}
-
-  private async ensureDir(): Promise<void> {
-    await mkdir(this.backupDir, { recursive: true, mode: 0o700 });
+    backupStore?: FileStore | string,
+    uploadStore?: FileStore | string,
+  ) {
+    this.backupStore = asFileStore('backup', backupStore);
+    this.uploadStore = asFileStore('upload', uploadStore);
   }
 
+  /** قراءة الملفات المرفوعة من المخزن (قرص أو قاعدة بيانات) — كلها أو لا شيء */
   private async readUploads(): Promise<Array<{ name: string; sha256: string; sizeBytes: number; data: string }>> {
-    await mkdir(this.uploadDir, { recursive: true, mode: 0o700 });
-    const entries = await readdir(this.uploadDir, { withFileTypes: true });
-    if (entries.length > MAX_UPLOAD_FILES) {
+    const infos = await this.uploadStore.list();
+    if (infos.length > MAX_UPLOAD_FILES) {
       throw ERR.VALIDATION([{ field: 'backup', messageAr: 'عدد الملفات المرفوعة كبير جداً للنسخ الحالي' }]);
     }
     const files = [];
     let total = 0;
-    for (const entry of entries) {
-      if (!entry.isFile() || !FILE_NAME.test(entry.name) || entry.name === '.' || entry.name === '..') {
-        throw ERR.VALIDATION([{ field: 'backup', messageAr: 'مجلد الملفات المرفوعة يحتوي اسماً أو نوع ملف غير مدعوم' }]);
+    for (const info of infos) {
+      if (!FILE_NAME.test(info.name) || info.name === '.' || info.name === '..') {
+        throw ERR.VALIDATION([{ field: 'backup', messageAr: 'مخزن الملفات المرفوعة يحتوي اسماً غير مدعوم' }]);
       }
-      const filePath = path.join(this.uploadDir, entry.name);
-      const info = await lstat(filePath);
-      if (!info.isFile() || total + info.size > MAX_UPLOAD_BYTES) {
-        throw ERR.VALIDATION([{ field: 'backup', messageAr: 'حجم الملفات المرفوعة يتجاوز 256 ميغابايت أو تغيّر نوع أحدها — لا تُنشأ نسخة ناقصة' }]);
+      const data = await this.uploadStore.get(info.name);
+      if (!data || data.length === 0) {
+        throw ERR.VALIDATION([{ field: 'backup', messageAr: 'تعذّرت قراءة أحد الملفات المرفوعة — لا تُنشأ نسخة ناقصة' }]);
       }
-      const data = await readFile(filePath);
       total += data.length;
       if (total > MAX_UPLOAD_BYTES) {
         throw ERR.VALIDATION([{ field: 'backup', messageAr: 'حجم الملفات المرفوعة يتجاوز 256 ميغابايت — لا تُنشأ نسخة ناقصة' }]);
       }
-      files.push({ name: entry.name, sha256: fileDigest(data), sizeBytes: data.length, data: data.toString('base64') });
+      files.push({ name: info.name, sha256: fileDigest(data), sizeBytes: data.length, data: data.toString('base64') });
     }
     return files;
   }
@@ -194,19 +196,20 @@ export class BackupService {
     for (const row of manifest.tables.source_files) {
       const storedPath = row.stored_path;
       const sha256 = row.sha256;
-      if (typeof storedPath !== 'string' || typeof sha256 !== 'string' ||
-          path.resolve(storedPath) !== path.join(this.uploadDir, path.basename(storedPath))) {
+      if (typeof storedPath !== 'string' || typeof sha256 !== 'string') {
+        throw ERR.VALIDATION([{ field: 'name', messageAr: 'النسخة القديمة تشير إلى ملف بمسار غير صالح' }]);
+      }
+      // في وضع القرص نتحقق أن المسار داخل مجلد الرفع؛ وفي قاعدة البيانات الاسم وحده
+      if (this.uploadStore instanceof DiskFileStore &&
+          path.resolve(storedPath) !== this.uploadStore.location(path.basename(storedPath))) {
         throw ERR.VALIDATION([{ field: 'name', messageAr: 'النسخة القديمة تشير إلى ملف خارج مجلد الرفع الحالي' }]);
       }
-      let data: Buffer;
-      try {
-        if (!(await lstat(storedPath)).isFile()) throw new Error('not a regular file');
-        data = await readFile(storedPath);
-      } catch {
+      const data = await this.uploadStore.get(path.basename(storedPath));
+      if (!data) {
         throw ERR.VALIDATION([{ field: 'name', messageAr: 'النسخة القديمة لا تشمل الملفات وبعض أصولها غير موجودة' }]);
       }
       if (fileDigest(data) !== sha256.toLowerCase()) {
-        throw ERR.VALIDATION([{ field: 'name', messageAr: 'بصمة ملف في النسخة القديمة لا تطابق الملف المحلي' }]);
+        throw ERR.VALIDATION([{ field: 'name', messageAr: 'بصمة ملف في النسخة القديمة لا تطابق الملف المخزَّن' }]);
       }
     }
     const logo = referencedLogo(manifest);
@@ -214,10 +217,8 @@ export class BackupService {
       if (!/^logo-\d+\.(?:png|jpg)$/.test(logo)) {
         throw ERR.VALIDATION([{ field: 'name', messageAr: 'اسم شعار النسخة القديمة غير صالح' }]);
       }
-      try {
-        if (!(await lstat(path.join(this.uploadDir, logo))).isFile()) throw new Error('not a regular file');
-      } catch {
-        throw ERR.VALIDATION([{ field: 'name', messageAr: 'شعار النسخة القديمة غير موجود على الجهاز' }]);
+      if (!(await this.uploadStore.get(logo))) {
+        throw ERR.VALIDATION([{ field: 'name', messageAr: 'شعار النسخة القديمة غير موجود في المخزن' }]);
       }
     }
   }
@@ -225,7 +226,6 @@ export class BackupService {
   private async stageUploads(manifest: BackupManifest): Promise<string[]> {
     const files = verifiedFiles(manifest);
     verifyReferences(manifest, files);
-    await mkdir(this.uploadDir, { recursive: true, mode: 0o700 });
     const logo = referencedLogo(manifest);
     const destinations = new Map<string, string>();
     const staged: string[] = [];
@@ -234,15 +234,9 @@ export class BackupService {
         const newName = name === logo
           ? `logo-${Date.now()}${randomInt(1_000_000_000)}${path.extname(name)}`
           : `restored-${randomUUID()}-${name.slice(-100)}`;
-        const destination = path.join(this.uploadDir, newName);
-        const handle = await open(destination, 'wx', 0o600);
-        staged.push(destination);
-        try {
-          await handle.writeFile(data);
-        } finally {
-          await handle.close();
-        }
-        destinations.set(name, destination);
+        await this.uploadStore.put(newName, data, fileDigest(data));
+        staged.push(newName);
+        destinations.set(name, this.uploadStore.location(newName));
       }
       for (const row of manifest.tables.source_files) {
         row.stored_path = destinations.get(path.basename(String(row.stored_path)))!;
@@ -253,7 +247,7 @@ export class BackupService {
       }
       return staged;
     } catch (error) {
-      await Promise.all(staged.map((file) => unlink(file).catch(() => undefined)));
+      await Promise.all(staged.map((name) => this.uploadStore.remove(name).catch(() => undefined)));
       throw error;
     }
   }
@@ -261,7 +255,6 @@ export class BackupService {
   /** إنشاء نسخة: قراءة الجداول ثم كتابة ملف واحد */
   async create(actor: { id: number; username: string }, ip: string | null): Promise<BackupInfo> {
     const key = backupKey();
-    await this.ensureDir();
     const tables: Record<string, Record<string, unknown>[]> = {};
     const counts: Record<string, number> = {};
     const client = await this.pool.connect();
@@ -292,35 +285,34 @@ export class BackupService {
     verifyReferences(manifest, verifiedFiles(manifest));
     const name = `backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID()}.enc`;
     const data = encryptBackup(Buffer.from(JSON.stringify(manifest)), name, key);
-    await writeFile(path.join(this.backupDir, name), data, { flag: 'wx', mode: 0o600 });
-    const { size } = await stat(path.join(this.backupDir, name));
+    await this.backupStore.put(name, data, fileDigest(data));
     await this.audit.write({
       actorId: actor.id,
       action: 'BACKUP_CREATE',
       entityType: 'backup',
       entityId: name,
-      after: { sizeBytes: size, fileCount: manifest.files!.length, counts: Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)) },
+      after: { sizeBytes: data.length, fileCount: manifest.files!.length, counts: Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)) },
       ip,
     });
-    return { name, createdAt: manifest.createdAt, sizeBytes: size, createdBy: actor.username, counts, encrypted: true, readable: true, includesUploads: true, fileCount: manifest.files!.length };
+    return { name, createdAt: manifest.createdAt, sizeBytes: data.length, createdBy: actor.username, counts, encrypted: true, readable: true, includesUploads: true, fileCount: manifest.files!.length };
   }
 
   async list(): Promise<BackupInfo[]> {
-    await this.ensureDir();
-    const names = (await readdir(this.backupDir)).filter((name) => /^backup-[A-Za-z0-9._-]+\.(?:json|enc)$/.test(name)).sort().reverse();
-    const key = names.some((name) => name.endsWith('.enc')) ? backupKey() : null;
+    const infos = (await this.backupStore.list())
+      .filter((info) => /^backup-[A-Za-z0-9._-]+\.(?:json|enc)$/.test(info.name));
+    const key = infos.some((info) => info.name.endsWith('.enc')) ? backupKey() : null;
     const out: BackupInfo[] = [];
-    for (const name of names) {
-      const encrypted = name.endsWith('.enc');
-      const { size, mtime } = await stat(path.join(this.backupDir, name));
+    for (const info of infos) {
+      const encrypted = info.name.endsWith('.enc');
+      const data = await this.backupStore.get(info.name);
+      if (!data) continue;
       try {
-        const data = await readFile(path.join(this.backupDir, name));
-        const raw = encrypted ? decryptBackup(data, name, key!).toString('utf8') : data.toString('utf8');
+        const raw = encrypted ? decryptBackup(data, info.name, key!).toString('utf8') : data.toString('utf8');
         const m = parseManifest(raw);
         out.push({
-          name,
+          name: info.name,
           createdAt: m.createdAt,
-          sizeBytes: size,
+          sizeBytes: info.sizeBytes,
           createdBy: m.createdBy?.username ?? '—',
           counts: m.counts ?? {},
           encrypted,
@@ -331,34 +323,33 @@ export class BackupService {
       } catch (error) {
         if (!(error instanceof AppError) || error.code !== 'VALIDATION_FAILED') throw error;
         if (encrypted) {
-          out.push({ name, createdAt: mtime.toISOString(), sizeBytes: size, createdBy: '—', counts: {}, encrypted, readable: false, includesUploads: false, fileCount: 0 });
+          out.push({ name: info.name, createdAt: info.createdAt, sizeBytes: info.sizeBytes, createdBy: '—', counts: {}, encrypted, readable: false, includesUploads: false, fileCount: 0 });
         }
       }
     }
     return out;
   }
 
-  /** مسار الملف للتنزيل — أسماء مُدقَّقة فقط (لا اجتياز مسارات) */
-  async filePath(name: string, allowLegacy = false): Promise<string> {
+  /** محتوى النسخة للتنزيل — أسماء مُدقَّقة فقط (لا اجتياز مسارات) */
+  async read(name: string, allowLegacy = false): Promise<Buffer> {
     const safe = safeName(name);
     if (!allowLegacy && safe.endsWith('.json')) {
       throw ERR.VALIDATION([{ field: 'name', messageAr: 'هذه نسخة قديمة غير مشفرة — شفّرها قبل التنزيل أو الاستعادة' }]);
     }
-    const full = path.join(this.backupDir, safe);
-    await stat(full); // يرمي لو غير موجود
-    return full;
+    const data = await this.backupStore.get(safe);
+    if (!data) throw ERR.NOT_FOUND();
+    return data;
   }
 
   async encryptLegacy(name: string, actor: { id: number; username: string }, ip: string | null): Promise<BackupInfo> {
     if (!name.endsWith('.json')) throw ERR.VALIDATION([{ field: 'name', messageAr: 'اختر نسخة JSON قديمة لتشفيرها' }]);
     const key = backupKey();
-    const original = await this.filePath(name, true);
-    const raw = await readFile(original);
+    const raw = await this.read(name, true);
     const manifest = parseManifest(raw.toString('utf8'));
     const encryptedName = `${name.slice(0, -5)}.enc`;
     const data = encryptBackup(raw, encryptedName, key);
     if (!decryptBackup(data, encryptedName, key).equals(raw)) throw new Error('فشل التحقق من النسخة المشفرة');
-    await writeFile(path.join(this.backupDir, encryptedName), data, { flag: 'wx', mode: 0o600 });
+    await this.backupStore.put(encryptedName, data, fileDigest(data));
     await this.audit.write({ actorId: actor.id, action: 'BACKUP_ENCRYPT', entityType: 'backup', entityId: encryptedName, ip });
     return {
       name: encryptedName,
@@ -381,15 +372,14 @@ export class BackupService {
     if (!name.endsWith('.enc')) {
       throw ERR.VALIDATION([{ field: 'name', messageAr: 'النسخ القديمة غير المشفرة لا تُستعاد مباشرة — شفّرها أولاً من شاشة النسخ' }]);
     }
-    const full = await this.filePath(name);
-    const raw = decryptBackup(await readFile(full), name, backupKey()).toString('utf8');
+    const raw = decryptBackup(await this.read(name), name, backupKey()).toString('utf8');
     const manifest = parseManifest(raw);
 
     if (manifest.version === 1) await this.verifyLegacyUploads(manifest);
     const staged = manifest.version === 2 ? await this.stageUploads(manifest) : [];
 
     const client = await this.pool.connect().catch(async (error: unknown) => {
-      await Promise.all(staged.map((file) => unlink(file).catch(() => undefined)));
+      await Promise.all(staged.map((file) => this.uploadStore.remove(file).catch(() => undefined)));
       throw error;
     });
     let commitAttempted = false;
@@ -455,7 +445,7 @@ export class BackupService {
       await client.query('COMMIT');
     } catch (e) {
       await client.query('ROLLBACK').catch(() => undefined);
-      if (!commitAttempted) await Promise.all(staged.map((file) => unlink(file).catch(() => undefined)));
+      if (!commitAttempted) await Promise.all(staged.map((file) => this.uploadStore.remove(file).catch(() => undefined)));
       if ((e as { code?: string }).code === '23503' || (e as { code?: string }).code === '23505') {
         throw ERR.VALIDATION([{ field: 'name', messageAr: 'النسخة تخل بقواعد السلامة — رفض الاسترجاع (القاعدة كما كانت)' }]);
       }
@@ -468,10 +458,10 @@ export class BackupService {
     return { counts };
   }
 
-  /** حذف نسخة قديمة (تدبير مساحة القرص المحلي) */
+  /** حذف نسخة قديمة (تدبير المساحة) */
   async deleteBackup(name: string, actor: { id: number; username: string }, ip: string | null): Promise<void> {
-    const full = await this.filePath(name, true);
-    await unlink(full);
+    await this.read(name, true);
+    await this.backupStore.remove(safeName(name));
     await this.audit.write({
       actorId: actor.id,
       action: 'BACKUP_DELETE',

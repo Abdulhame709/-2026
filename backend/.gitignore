@@ -3,7 +3,7 @@ dist
 *.local
 .pgdata
 logs
-storage/
+/storage/
 .env
 .env.*
 *.dpapi

@@ -2,10 +2,10 @@ import PDFDocument from 'pdfkit';
 import arabicReshaper from 'arabic-reshaper';
 import * as XLSX from 'xlsx';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
 import type { SessionService } from './sessions.service.js';
 import type { DiscrepancyService } from './discrepancy.service.js';
 import type { SettingsRepository } from '../infrastructure/repositories/settings.repository.js';
+import { asFileStore, type FileStore } from '../infrastructure/storage/file-store.js';
 import { tafqitAmount } from './tafqit.js';
 
 /**
@@ -16,7 +16,6 @@ import { tafqitAmount } from './tafqit.js';
  */
 
 const FONT_DIR = path.resolve('assets/fonts');
-const UPLOAD_DIR = path.resolve('storage/uploads');
 
 /** مقاطع اتجاهية: حروف عربية (أساسية + أشكال العرض بعد التشكيل) مقابل غيرها */
 const AR_RUN = new RegExp(
@@ -59,6 +58,8 @@ export interface ReportExportDeps {
   sessions: SessionService;
   discrepancies: DiscrepancyService;
   settings: SettingsRepository;
+  /** مخزن ملفات الرفع (يضم شعار الشركة) — قرص محلي أو قاعدة بيانات */
+  uploadStore?: FileStore | string;
 }
 
 class PdfTable {
@@ -121,7 +122,11 @@ class PdfTable {
 }
 
 export class ReportExportService {
-  constructor(private readonly deps: ReportExportDeps) {}
+  private readonly uploadStore: FileStore;
+
+  constructor(private readonly deps: ReportExportDeps) {
+    this.uploadStore = asFileStore('upload', deps.uploadStore);
+  }
 
   /** تجميع بيانات التقرير نفسها للصيغتين */
   private async assemble(sessionId: number) {
@@ -233,7 +238,7 @@ export class ReportExportService {
     // الترويسة
     let logoBuf: Buffer | null = null;
     if (company.logoFileName && /^logo-\d+\.(?:png|jpg)$/.test(company.logoFileName)) {
-      logoBuf = await readFile(path.join(UPLOAD_DIR, company.logoFileName)).catch(() => null);
+      logoBuf = await this.uploadStore.get(company.logoFileName).catch(() => null);
     }
     if (logoBuf) {
       try {
