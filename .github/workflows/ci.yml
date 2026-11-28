@@ -62,6 +62,7 @@ jobs:
       - run: npm run test:create-admin
       - run: npm run test:statements-http
       - run: npm run test:backup-restore
+      - run: npm run test:file-store
       # OCR يحتاج تنزيل بيانات Tesseract المحلية؛ يُبقى منفصلاً لتحديد سبب الفشل بسرعة
       - run: npm run test:ocr-db
 

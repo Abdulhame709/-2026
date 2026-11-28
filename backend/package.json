@@ -21,6 +21,7 @@
     "test:create-admin": "npm run build && node tests/admin-bootstrap.integration.mjs",
     "test:backup": "npm run build && node --test tests/backup-security.test.mjs",
     "test:backup-restore": "npm run build && node tests/backup-restore.integration.mjs",
+    "test:file-store": "npm run build && node tests/file-store-db.integration.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

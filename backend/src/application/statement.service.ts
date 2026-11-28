@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { ERR } from '../domain/errors.js';
 import type { AccountsRepository } from '../infrastructure/repositories/partners.repository.js';
 import type { SessionsRepository } from '../infrastructure/repositories/reconciliation-sessions.repository.js';
@@ -25,6 +23,7 @@ import {
   putPreview,
   updatePreviewLine,
 } from '../infrastructure/parsing/previewStore.js';
+import { asFileStore, type FileStore } from '../infrastructure/storage/file-store.js';
 
 /**
  * خدمة الاستيراد والكشوفات (Module 3):
@@ -32,8 +31,6 @@ import {
  * محقق القبول عند الاعتماد (Q11 صرامة كاملة): كل بند بتاريخ صالح والمبالغ أرقاماً —
  * وإلا 422 بتفاصيل لكل بند. (مدين+دائن معاً مسموح: فاتورة سُددت نقداً بالجهتين — عرف محاسبي)
  */
-
-const UPLOAD_DIR = path.resolve('storage/uploads');
 
 interface ResolvedTemplate {
   id: number | null;
@@ -123,22 +120,24 @@ function usableMapping(detection: { mapping: Partial<Record<FieldKey, string>> }
 }
 
 export class StatementService {
+  private readonly uploadStore: FileStore;
+
   constructor(
     private readonly accounts: AccountsRepository,
     private readonly templates: TemplatesRepository,
     private readonly statements: StatementsRepository,
     private readonly audit: AuditRepository,
     private readonly sessions: SessionsRepository,
-    private readonly uploadDir = UPLOAD_DIR,
-  ) {}
+    uploadStore?: FileStore | string,
+  ) {
+    this.uploadStore = asFileStore('upload', uploadStore);
+  }
 
   private async saveSourceFile(file: { buffer: Buffer; originalname: string; mimetype: string; size: number }) {
-    await mkdir(this.uploadDir, { recursive: true });
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
     const storedName = `${randomUUID()}-${sha256.slice(0, 12)}-${file.originalname.replace(/[^\w.\-]/g, '_').slice(-100)}`;
-    const storedPath = path.join(this.uploadDir, storedName);
-    await writeFile(storedPath, file.buffer, { flag: 'wx', mode: 0o600 });
-    return { storedName, storedPath, sha256 };
+    await this.uploadStore.put(storedName, file.buffer, sha256);
+    return { storedName, storedPath: this.uploadStore.location(storedName), sha256 };
   }
 
   private async resolveTemplate(

@@ -12,12 +12,19 @@
 | `.dockerignore` | استبعاد `node_modules` و`storage` والاختبارات والتوثيق من سياق البناء |
 | `docker-compose.yml` | قاعدة PostgreSQL 16 + خدمة هجرات + خادم، مع أقراص دائمة |
 | `.env.example` | نموذج الأسرار المطلوبة |
-| `render.yaml` | نشر بنقرة على Render (Docker + PostgreSQL + قرص دائم) |
+| `netlify.toml` | بناء الواجهة على Netlify وتمرير `/api/*` إلى خادم Leapcell |
 | `backend/scripts/docker-entrypoint.sh` | هجرات تلقائية عند الإقلاع ثم تشغيل الخادم |
+| `backend/src/infrastructure/storage/file-store.ts` | مخزن ملفات موحّد: قرص محلي أو قاعدة بيانات (`FILE_STORAGE=db`) |
 
 الخادم يخدم `frontend/dist` من نفس الأصل عند وجودها (أو `SERVE_FRONTEND=1`)،
 مع إعادة توجيه كل مسار غير `/api` إلى `index.html`، وكاش طويل لملفات `assets`
 بلا كاش لـ`index.html` و`sw.js`. لذلك يبقى الكوكي `SameSite=Strict` بلا CORS.
+
+**تخزين الملفات:** الكشوفات والشعار والنسخ الاحتياطية تمرّ عبر `FileStore`.
+في التطوير والحاويات ذات القرص الدائم تبقى على القرص (`FILE_STORAGE=disk`،
+`STORAGE_DIR=storage`). في الاستضافة ذات القرص غير الدائم (Leapcell وغيره)
+اضبط `FILE_STORAGE=db` لتُخزَّن في جدول `file_blobs` داخل PostgreSQL نفسه —
+فتنجو من إعادة النشر وتبقى النسخة الاحتياطية واحدة تشمل كل شيء.
 
 ## 2. تشغيل محلي كامل بالحاويات
 
@@ -43,20 +50,62 @@ docker compose exec api sh -lc "ADMIN_USERNAME=admin ADMIN_FULL_NAME='مدير �
 - النسخ الاحتياطي: من شاشة الإدارة أو `docker compose exec api node scripts/verify-backup.mjs`
   للتحقق، وانقل ملفات `.enc` خارج الجهاز دورياً.
 
-## 3. نشر على Render
+## 3. النشر المجاني المعتمد: Netlify (الواجهة) + Leapcell (الخادم) + Neon (القاعدة)
 
-1. اربط مستودع GitHub في Render → **New > Blueprint** → اختر `render.yaml`.
-2. أدخل `BACKUP_ENCRYPTION_KEY` في لوحة الخدمة (64 حرفاً ست عشرياً) واحفظه خارج المنصة.
-3. انتظر بناء الصورة، ثم افتح `https://<name>.onrender.com/api/v1/health`.
-4. أنشئ حساب المدير من Shell الخدمة (نفس أمر القسم 2).
+المعمار: المتصفح يرى أصلاً واحداً فقط (`https://<site>.netlify.app`)، وNetlify
+يخدم الملفات الثابتة ويُمرّر `/api/*` إلى Leapcell (HTTP 200 proxy). لذلك تبقى
+الكوكي `SameSite=Strict` وتعمل بلا CORS.
 
-قيود يجب معرفتها قبل الاعتماد:
+### 3.1 الخادم على Leapcell
 
-- **الخطة المجانية** بلا قرص دائم: ملفات الرفع والنسخ تُفقد عند كل إعادة نشر،
-  وقاعدة البيانات المجانية قد تُوقف. لا تُستخدم لبيانات مالية حقيقية.
-- `render.yaml` يستخدم خطة `starter` وقرص 10GB وقاعدة `basic-256mb`؛ راجع التكلفة
-  قبل التفعيل.
-- النطاق المخصص وHTTPS: Render يوفرهما تلقائياً؛ اربط نطاق المالك من لوحة الخدمة.
+1. أنشئ حساب Leapcell عبر GitHub، ثم **Create Service** من المستودع.
+2. الإعدادات:
+   - Root Directory: `backend`
+   - Runtime: Node.js (22)
+   - Build: `npm ci && npm run build`
+   - Start: `node scripts/migrate.mjs && node dist/server.js`
+   - Port: `3000`
+3. متغيرات البيئة (Secrets):
+
+```
+DATABASE_URL=postgresql://...neon.tech/neondb?sslmode=require
+BACKUP_ENCRYPTION_KEY=<64 حرفاً ست عشرياً — نفسه المحفوظ خارج المنصة>
+FILE_STORAGE=db
+STORAGE_DIR=/tmp/storage
+SERVE_FRONTEND=0
+TRUST_PROXY=true
+PUBLIC_ORIGINS=https://<site>.netlify.app
+NODE_ENV=production
+```
+
+> الكتابة على Leapcell متاحة في `/tmp` فقط؛ لذلك `FILE_STORAGE=db` إلزامي
+> (الكشوفات والشعار والنسخ في `file_blobs`). `STORAGE_DIR=/tmp/storage` يبقى
+> لملفات OCR المؤقتة (نماذج tesseract) القابلة لإعادة التوليد.
+> الهجرات تعمل عند الإقلاع، وجدول `file_blobs` يأتي من `006_file_blobs.sql`.
+
+### 3.2 الواجهة على Netlify
+
+1. اربط المستودع (Deploy key) واضبط Build command `cd frontend && npm ci && npm run build`،
+   Publish directory `frontend/dist` — كلها في `netlify.toml`.
+2. ضع نطاق خدمة Leapcell في `netlify.toml` بدل `REPLACE-WITH-LEAPCELL-HOST`:
+
+```toml
+[[redirects]]
+  from = "/api/*"
+  to = "https://<service>.leapcell.dev/api/:splat"
+  status = 200
+  force = true
+```
+
+3. أعد النشر، ثم افتح `https://<site>.netlify.app/api/v1/health`.
+
+### 3.3 حدود يجب معرفتها
+
+- Leapcell Hobby: نحو 15 دقيقة لكل طلب، رفع حتى 100MB، استجابة حتى 5MB،
+  وحصة ساعات تشغيل شهرية محدودة. لا تُشغّل الخدمة بلا حاجة.
+- خطة Neon المجانية: تُجمَّد القاعدة عند تجاوز الحد — راقبها ولا تعتمد عليها
+  لبيانات مالية حقيقية قبل الترقية.
+- Render: كل محاولات الخطة المجانية تعيد `402 Payment Required` حالياً؛ لا تعتمد عليه.
 
 ## 4. نشر على VPS (بديل بلا حاويات)
 
@@ -72,5 +121,6 @@ docker compose exec api sh -lc "ADMIN_USERNAME=admin ADMIN_FULL_NAME='مدير �
 - [ ] الكوكي: `Secure`, `HttpOnly`, `SameSite=Strict`.
 - [ ] رفع كشف CSV/PDF ثم اعتماده، وتنزيل تقرير.
 - [ ] إنشاء نسخة `.enc` ثم بروفة استعادة على قاعدة مؤقتة.
-- [ ] `storage/` على قرص دائم، والمنافذ 5432/3000 غير مفتوحة للإنترنت.
+- [ ] في السحابة: `FILE_STORAGE=db`، وبقاء الملفات بعد إعادة نشر الخدمة.
+- [ ] محلياً/الحاويات: `storage/` على قرص دائم، والمنافذ 5432/3000 غير مفتوحة للإنترنت.
 - [ ] تدوير كلمة `admin` الأولى، وإبطال أي جلسات تجريبية.

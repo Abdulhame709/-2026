@@ -1,12 +1,11 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import multer from 'multer';
-import path from 'node:path';
-import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { z } from 'zod';
 import type { BackupService } from '../../application/backup.service.js';
 import type { SettingsRepository } from '../../infrastructure/repositories/settings.repository.js';
 import type { AuditRepository } from '../../infrastructure/repositories/audit.repository.js';
+import { asFileStore, digest, type FileStore } from '../../infrastructure/storage/file-store.js';
 import { requireAuth, requireRole } from '../middleware/session.js';
 import { clientIp } from './shared.js';
 
@@ -56,9 +55,12 @@ const reorderSchema = z.object({ ids: z.array(z.coerce.number().int().positive()
 export function settingsRoutes(
   settingsRepo: SettingsRepository,
   auditRepo: AuditRepository,
+  uploadStore?: FileStore | string,
 ): Router {
   const router = Router();
   const admin = requireRole('admin');
+  // الشعار يُخزَّن مع ملفات الرفع نفسها (نسخة احتياطية واحدة تشمله)
+  const logoStore = asFileStore('upload', uploadStore);
 
   router.get('/company', requireAuth, async (_req: Request, res: Response) => {
     res.json({ company: await settingsRepo.getCompany() });
@@ -79,8 +81,7 @@ export function settingsRoutes(
     res.json({ company: saved });
   });
 
-  // ===== شعار الشركة (Module 9) — ملف محلي في storage/uploads بلا أي خدمة خارجية =====
-  const LOGO_DIR = path.resolve('storage/uploads');
+  // ===== شعار الشركة (Module 9) — في مخزن الملفات نفسه، بلا أي خدمة خارجية =====
   const LOGO_TYPES: Record<string, string> = {
     'image/png': '.png',
     'image/jpeg': '.jpg',
@@ -114,11 +115,11 @@ export function settingsRoutes(
     }
     const company = await settingsRepo.getCompany();
     const storedName = `logo-${Date.now()}${ext}`;
-    await writeFile(path.join(LOGO_DIR, storedName), file.buffer);
+    await logoStore.put(storedName, file.buffer, digest(file.buffer));
     // الشعار القديم يُحذف كي لا تتراكم الملفات
     if (company.logoFileName) {
       if (/^logo-\d+\.(?:png|jpg)$/.test(company.logoFileName)) {
-        await unlink(path.join(LOGO_DIR, company.logoFileName)).catch(() => undefined);
+        await logoStore.remove(company.logoFileName);
       }
     }
     const saved = await settingsRepo.saveCompany({ ...company, logoFileName: storedName }, req.user!.id);
@@ -140,7 +141,8 @@ export function settingsRoutes(
       return;
     }
     try {
-      const buf = await readFile(path.join(LOGO_DIR, company.logoFileName));
+      const buf = await logoStore.get(company.logoFileName);
+      if (!buf) throw new Error('missing logo');
       const type = Object.entries(LOGO_TYPES).find(([, e]) => company.logoFileName!.endsWith(e))?.[0] ?? 'image/png';
       res.setHeader('Content-Type', type);
       res.setHeader('Cache-Control', 'no-store');
@@ -153,7 +155,7 @@ export function settingsRoutes(
   router.delete('/company/logo', requireAuth, admin, async (req: Request, res: Response) => {
     const company = await settingsRepo.getCompany();
     if (company.logoFileName && /^logo-\d+\.(?:png|jpg)$/.test(company.logoFileName)) {
-      await unlink(path.join(LOGO_DIR, company.logoFileName)).catch(() => undefined);
+      await logoStore.remove(company.logoFileName);
       const saved = await settingsRepo.saveCompany({ ...company, logoFileName: null }, req.user!.id);
       await auditRepo.write({
         actorId: req.user!.id,
@@ -249,8 +251,11 @@ export function backupsRoutes(backupSvc: BackupService): Router {
 
   router.get('/:name/download', requireAuth, admin, async (req: Request, res: Response) => {
     const name = BACKUP_NAME.parse(req.params.name);
-    const full = await backupSvc.filePath(name);
-    res.download(full, name);
+    const data = await backupSvc.read(name);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Content-Length', data.length);
+    res.send(data);
   });
 
   router.post('/:name/restore', requireAuth, admin, async (req: Request, res: Response) => {

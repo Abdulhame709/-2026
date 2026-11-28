@@ -64,7 +64,8 @@ export function validateOcrImage(buffer: Buffer, expectedFormat: 'png' | 'jpeg')
 
 async function tessDataDir(): Promise<string> {
   // النماذج تأتي من حزم npm محلية — تُنسخ لمجلد واحد يقرأه المحرك (أول مرة فقط)
-  const dir = path.resolve('storage/tessdata');
+  // STORAGE_DIR يقود المجلد: /tmp في الاستضافات ذات القرص للقراءة فقط
+  const dir = path.resolve(process.env.STORAGE_DIR?.trim() || 'storage', 'tessdata');
   await mkdir(dir, { recursive: true });
   const araGz = path.resolve('node_modules/@tesseract.js-data/ara/4.0.0/ara.traineddata.gz');
   const engGz = path.resolve('node_modules/@tesseract.js-data/eng/4.0.0/eng.traineddata.gz');

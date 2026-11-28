@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pool } from './infrastructure/db/pool.js';
+import { createFileStore } from './infrastructure/storage/file-store.js';
 import { UsersRepository } from './infrastructure/repositories/users.repository.js';
 import {
   PartnersRepository,
@@ -76,22 +77,27 @@ const accountsRepo = new AccountsRepository(pool);
 const sessionsRepo = new SessionsRepository(pool);
 const matchesRepo = new MatchesRepository(pool);
 const discrepanciesRepo = new DiscrepanciesRepository(pool);
+// مخزن الملفات: قرص محلي في التطوير، أو قاعدة البيانات في الاستضافة (FILE_STORAGE=db)
+const uploadStore = createFileStore(pool, 'upload');
+const backupStore = createFileStore(pool, 'backup');
 const statementService = new StatementService(
   accountsRepo,
   new TemplatesRepository(pool),
   new StatementsRepository(pool),
   auditRepo,
   sessionsRepo,
+  uploadStore,
 );
 const sessionService = new SessionService(pool, sessionsRepo, accountsRepo, matchesRepo, auditRepo, discrepanciesRepo);
 const settingsRepo = new SettingsRepository(pool);
-const backupService = new BackupService(pool, auditRepo);
+const backupService = new BackupService(pool, auditRepo, backupStore, uploadStore);
 const discrepancyService = new DiscrepancyService(discrepanciesRepo, sessionsRepo, auditRepo, settingsRepo);
 const ocrService = new OcrService();
 const reportExportService = new ReportExportService({
   sessions: sessionService,
   discrepancies: discrepancyService,
   settings: settingsRepo,
+  uploadStore,
 });
 const matchingService = new MatchingService(
   sessionsRepo,
@@ -152,6 +158,11 @@ api.use((req, res, next) => {
 api.get('/health', async (_req, res) => {
   const db = await pool.query('SELECT 1');
   res.json({ status: 'ok', db: db.rowCount === 1 ? 'up' : 'down', version: '0.1.0' });
+});
+
+// فحص جاهزية منصة Leapcell (تستطلع /kaithhealth بعد تشغيل المنفذ) — بلا قاعدة
+app.get('/kaithhealth', (_req, res) => {
+  res.json({ status: 'ok' });
 });
 
 api.use('/auth', authRoutes(authService));

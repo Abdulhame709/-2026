@@ -1,14 +1,18 @@
-# إعداد Netlify: الواجهة ثابتة، و/API تُنفَّذ كدوال على نفس الأصل (كوكي SameSite=Strict بلا CORS).
+# إعداد Netlify: الواجهة ثابتة على Netlify، و/API تُمرَّر إلى خادم Leapcell.
+# ملاحظة: المسار ad-hoc يُضبط بعد إنشاء خدمة Leapcell (انظر docs/DEPLOY-LEAPCELL.md).
 [build]
   command = "cd frontend && npm ci && npm run build"
   publish = "frontend/dist"
-  functions = "backend/netlify/functions"
 
-[functions]
-  node_bundler = "esbuild"
-
+# API → خادم Node على Leapcell (نفس الأصل من منظور المتصفح: كوكي SameSite=Strict بلا CORS)
 [[redirects]]
   from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
+  to = "https://REPLACE-WITH-LEAPCELL-HOST/api/:splat"
   status = 200
   force = true
+
+# تطبيق صفحة واحدة: أي مسار غير معروف يعود إلى index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

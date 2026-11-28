@@ -140,7 +140,7 @@ try {
   delete process.env.BACKUP_ENCRYPTION_KEY;
   await assert.rejects(service.list(), { code: 'BACKUP_KEY_REQUIRED' });
   process.env.BACKUP_ENCRYPTION_KEY = key;
-  await assert.rejects(service.filePath(legacyName), { code: 'VALIDATION_FAILED' });
+  await assert.rejects(service.read(legacyName), { code: 'VALIDATION_FAILED' });
   console.log('PASS: isolated encrypted database/files restore, tamper and rollback checks, legacy safety and session exclusion');
 } finally {
   if (previousKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
