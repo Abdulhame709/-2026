@@ -3,10 +3,7 @@
   "buildCommand": "npm run build && node scripts/migrate.mjs",
   "functions": {
     "api/index.js": {
-      "includeFiles": [
-        "assets/**",
-        "src/infrastructure/db/migrations/**"
-      ],
+      "includeFiles": "assets/**",
       "memory": 1024,
       "maxDuration": 60
     }
