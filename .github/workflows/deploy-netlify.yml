@@ -1,0 +1,28 @@
+name: نشر الواجهة
+
+# Netlify غير موصول بتطبيق GitHub على هذا المستودع، لذا لا يبني تلقائياً عند الدفع.
+# نشغّل Build Hook بعد نجاح CI على main فقط، حتى لا تنتشر واجهة فاشلة.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  netlify:
+    name: Netlify — بناء وإنتاج
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: تشغيل Build Hook
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          if [ -z "$NETLIFY_BUILD_HOOK" ]; then
+            echo "لا يوجد سر NETLIFY_BUILD_HOOK — تخطٍّ." >&2
+            exit 1
+          fi
+          curl -fsS -X POST -d '{}' "$NETLIFY_BUILD_HOOK"
