@@ -23,12 +23,14 @@
   to = "/demo/index.html"
   status = 200
 
-# ملاحظة: عندما يُحدَّد مضيف خادم المنتج (Leapcell أو البديل) تُضاف هنا **قبل** قاعدة SPA:
-# [[redirects]]
-#   from = "/api/*"
-#   to = "https://<HOST>/api/:splat"
-#   status = 200
-#   force = true
+# تمرير مسارات الواجهة البرمجية إلى خادم المنتج المستضاف على Vercel.
+# يجب أن تبقى **قبل** قاعدة SPA حتى لا يبتلعها التوجيه إلى index.html.
+# الأصل واحد من منظور المتصفح (نطاق Netlify)، لذا تبقى الكوكيز SameSite=Strict صالحة.
+[[redirects]]
+  from = "/api/*"
+  to = "https://wafaq-almawridin-api.vercel.app/api/:splat"
+  status = 200
+  force = true
 
 # تطبيق صفحة واحدة: أي مسار غير معروف يعود إلى index.html
 [[redirects]]
