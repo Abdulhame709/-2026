@@ -85,3 +85,14 @@ jobs:
         run: |
           node --check public/sw.js
           node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('public/manifest.webmanifest','utf8'));if(!m.icons||!m.icons.length)throw new Error('manifest has no icons');for(const i of m.icons){if(!fs.existsSync('public'+i.src))throw new Error('missing icon '+i.src)}"
+
+  demo:
+    name: الشريحة الرفيعة — قواعد واختبارات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: اختبار المكوّن الذكي والمطابقة (بلا شبكة)
+        run: node demo/tests/analyze.test.mjs

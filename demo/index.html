@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>وفاق الموردين — شريحة رفيعة: من كشف المورد إلى فروق واضحة</title>
+<meta name="description" content="نموذج أولي (شريحة رفيعة) لنظام مطابقة كشوفات الموردين: استخراج ذكي، تحقق حسابي، ومطابقة بلا تسامح في المبالغ. بيانات اصطناعية." />
+<style>
+  :root {
+    --ink: #17211d;
+    --muted: #5b6a63;
+    --line: #dfe4df;
+    --bg: #f6f4ee;
+    --card: #ffffff;
+    --brand: #0f5c4a;
+    --brand-soft: #e7f2ec;
+    --warn: #a15c00;
+    --warn-soft: #fdf3e2;
+    --bad: #a12c2c;
+    --bad-soft: #fbeaea;
+    --ok: #1a6b48;
+    --ok-soft: #e8f4ed;
+    --radius: 16px;
+    --shadow: 0 10px 30px rgba(23, 33, 29, .07);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Traditional Arabic", sans-serif;
+    background:
+      radial-gradient(1100px 500px at 90% -10%, #e9f1ea 0%, transparent 60%),
+      radial-gradient(900px 400px at -10% 10%, #f3ecdd 0%, transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    line-height: 1.7;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 20px 64px; }
+  header.hero { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 52px; height: 52px; border-radius: 14px;
+    background: linear-gradient(145deg, #0f5c4a, #147a60);
+    color: #fff; display: grid; place-items: center; font-size: 26px; font-weight: 700;
+    box-shadow: var(--shadow);
+  }
+  h1 { font-size: 22px; margin: 0; line-height: 1.35; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .pill {
+    background: var(--card); border: 1px solid var(--line); color: var(--muted);
+    padding: 6px 12px; border-radius: 999px; font-size: 12.5px; white-space: nowrap;
+  }
+  .pill b { color: var(--brand); }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 22px; }
+  .step {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px;
+    transition: .25s ease;
+  }
+  .step .n {
+    width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    background: #eef1ee; color: var(--muted); font-weight: 700; font-size: 12px; flex: none;
+  }
+  .step.active { border-color: #bfd9cd; background: #f3faf6; color: var(--ink); box-shadow: var(--shadow); }
+  .step.active .n { background: var(--brand); color: #fff; }
+  .step.done { border-color: #cfe6da; color: var(--brand); }
+  .step.done .n { background: var(--brand-soft); color: var(--brand); }
+
+  .grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .steps { grid-template-columns: repeat(2, 1fr); } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+  .card h2 { font-size: 16.5px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+
+  label { display: block; font-size: 13.5px; font-weight: 600; margin: 0 0 6px; }
+  .field { margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  select, input, textarea {
+    width: 100%; font: inherit; color: var(--ink); background: #fcfcfa;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  select:focus, input:focus, textarea:focus { border-color: #9cc9b4; box-shadow: 0 0 0 3px #e2f1e9; }
+  textarea { min-height: 230px; resize: vertical; font-size: 13px; line-height: 1.8; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; direction: ltr; text-align: left; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid transparent; padding: 10px 18px; transition: .15s ease; }
+  .primary { background: var(--brand); color: #fff; font-weight: 700; }
+  .primary:hover { background: #0c4b3d; }
+  .primary:disabled { opacity: .6; cursor: progress; }
+  .ghost { background: #fff; border-color: var(--line); color: var(--muted); }
+  .ghost:hover { border-color: #b9cdc3; color: var(--ink); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+
+  .error { display: none; margin-top: 14px; background: var(--bad-soft); border: 1px solid #efc9c9; color: var(--bad); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; }
+  .error.show { display: block; }
+  .error ul { margin: 8px 0 0; padding-inline-start: 18px; }
+  .error li { margin: 2px 0; }
+
+  .side .card + .card { margin-top: 16px; }
+  .side h3 { font-size: 14px; margin: 0 0 8px; }
+  .side p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .side ul { margin: 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); }
+  .side li { margin: 4px 0; }
+  .ai-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
+
+  .results { display: none; margin-top: 26px; }
+  .results.show { display: block; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .kpi .k { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+  .kpi .v { font-size: 19px; font-weight: 800; letter-spacing: .2px; direction: ltr; text-align: right; }
+  .kpi .v small { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-inline-start: 4px; }
+  .kpi.diff .v { color: var(--bad); }
+  .kpi.zero .v { color: var(--ok); }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin-bottom: 18px; }
+  .panel-h { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  .panel-h h2 { margin: 0; font-size: 15.5px; }
+  .panel-b { padding: 4px 0 0; overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+  th, td { padding: 10px 14px; text-align: right; border-bottom: 1px solid #edf0ed; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; background: #fafbf9; }
+  td.num { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+  .tag.matched { background: var(--ok-soft); color: var(--ok); }
+  .tag.statement_only { background: var(--warn-soft); color: var(--warn); }
+  .tag.ledger_only { background: #eef2fb; color: #33538f; }
+  .tag.amount_mismatch { background: var(--bad-soft); color: var(--bad); }
+
+  .diff { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 16px 14px; background: #fcfcfa; }
+  .diff-h { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 6px; }
+  .diff-h b { font-size: 14px; }
+  .diff .line { font-size: 13px; color: var(--muted); margin: 2px 0; }
+  .diff .ai { margin-top: 8px; background: var(--brand-soft); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #134c3d; }
+  .diff .ai b { color: var(--brand); }
+  .empty-ok { padding: 22px; text-align: center; color: var(--ok); font-weight: 700; background: var(--ok-soft); }
+
+  details.raw { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; }
+  details.raw summary { cursor: pointer; padding: 14px 18px; font-size: 14px; font-weight: 600; }
+  details.raw pre { margin: 0; padding: 0 18px 16px; overflow: auto; font-size: 12px; direction: ltr; text-align: left; max-height: 320px; color: #33413b; }
+
+  footer { margin-top: 34px; color: var(--muted); font-size: 12.5px; text-align: center; }
+  footer b { color: var(--ink); }
+  .spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #cfe6da; border-top-color: var(--brand); display: inline-block; animation: spin .7s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="brand">
+      <div class="logo">و</div>
+      <div>
+        <h1>وفاق الموردين — شريحة رفيعة</h1>
+        <p class="sub">من كشف المورد إلى فروق واضحة في شاشة واحدة · نموذج أولي ببيانات اصطناعية</p>
+      </div>
+    </div>
+    <div class="pill">الذكاء الاصطناعي يستخرج ويشرح · <b>القواعد تتحقق وتطابق</b></div>
+  </header>
+
+  <div class="steps" id="steps">
+    <div class="step" data-step="1"><span class="n">1</span> إدخال الكشف</div>
+    <div class="step" data-step="2"><span class="n">2</span> استخراج ذكي</div>
+    <div class="step" data-step="3"><span class="n">3</span> تحقق ومطابقة</div>
+    <div class="step" data-step="4"><span class="n">4</span> النتيجة والفروق</div>
+  </div>
+
+  <div class="grid">
+    <form class="card" id="form" novalidate>
+      <h2>١. كشف المورد</h2>
+      <p class="hint">اختر المورد والفترة، ثم الصق نص الكشف. جرّب المثال الجاهز بضغطة واحدة.</p>
+
+      <div class="row">
+        <div class="field">
+          <label for="supplier">المورد</label>
+          <select id="supplier" required>
+            <option value="noor">مؤسسة النور للتوريدات</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="period">فترة الكشف</label>
+          <input id="period" type="month" value="2026-10" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="text">نص كشف الحساب</label>
+        <textarea id="text" spellcheck="false" placeholder="الصق هنا نص كشف المورد (جدول أو أسطر)…" required></textarea>
+        <div class="meta" id="counter">0 / 4000 حرف</div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="run" type="submit">شغّل المطابقة</button>
+        <button class="ghost" id="sample" type="button">حمّل كشفاً تجريبياً</button>
+        <span class="meta" id="timer"></span>
+      </div>
+
+      <div class="error" id="error" role="alert"></div>
+    </form>
+
+    <aside class="side">
+      <div class="card">
+        <span class="ai-badge">دور الذكاء الاصطناعي</span>
+        <h3>ماذا يفعل المكوّن الذكي؟</h3>
+        <p>يقرأ كشفاً عربياً غير مهيكل ويحوّله إلى بنود منظمة (تاريخ، مرجع، مدين، دائن)، ثم يشرح كل فرق بلغة يفهمها المحاسب.</p>
+        <ul>
+          <li>لا يقرر المطابقة ولا يعتمدها.</li>
+          <li>لا يخترع بنوداً: أي كشف لا يجتاز التحقق الحسابي يُرفض.</li>
+          <li>المطابقة بقاعدة ثابتة: المبالغ بلا تسامح.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>قاعدة التحقق الحاسمة</h3>
+        <p>الافتتاحي + المدين − الدائن = الختامي. أي فرق ولو هللة يوقف العملية ويعيدك للكشف.</p>
+        <p class="meta">بيانات المورد والدفتر اصطناعية بالكامل — لا بيانات شخصية ولا مالية حقيقية.</p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="results" id="results">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>بنود كشف المورد</h2><span class="meta" id="lineMeta"></span></div>
+      <div class="panel-b"><table id="lines"><thead><tr>
+        <th>التاريخ</th><th>المرجع</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الحالة</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>الفروق وشرح المكوّن الذكي</h2><span class="meta" id="diffMeta"></span></div>
+      <div id="diffs"></div>
+    </div>
+
+    <details class="raw">
+      <summary>الأمر المرسل للمكوّن الذكي (الأجزاء الستة) ونتيجته الخام</summary>
+      <pre id="prompt"></pre>
+      <pre id="raw"></pre>
+    </details>
+  </section>
+
+  <footer>
+    نموذج أولي — <b>وفاق الموردين</b> · مطابقة كشوفات الموردين بقاعدة «لا تسامح في المبالغ» ·
+    البيانات اصطناعية لأغراض العرض
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { busy: false };
+
+function setStep(n, mode) {
+  document.querySelectorAll('.step').forEach((el) => {
+    const step = Number(el.dataset.step);
+    el.classList.toggle('active', mode === 'active' && step === n);
+    el.classList.toggle('done', step < n || (mode === 'done' && step === n));
+  });
+}
+
+function money(n) {
+  if (n === null || n === undefined) return '—';
+  return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+const STATUS = {
+  matched: ['مطابق', 'matched'],
+  statement_only: ['في الكشف فقط', 'statement_only'],
+  ledger_only: ['في الدفتر فقط', 'ledger_only'],
+  amount_mismatch: ['فرق مبلغ', 'amount_mismatch'],
+};
+
+function showError(message, details) {
+  const box = $('error');
+  box.innerHTML = '';
+  const p = document.createElement('div');
+  p.textContent = message;
+  box.appendChild(p);
+  if (Array.isArray(details) && details.length) {
+    const ul = document.createElement('ul');
+    details.slice(0, 6).forEach((item) => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+  box.classList.add('show');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function clearError() { $('error').classList.remove('show'); $('error').innerHTML = ''; }
+
+async function loadSample() {
+  try {
+    const response = await fetch('/demo/api/analyze', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'sample' }),
+    });
+    const data = await response.json();
+    if (data.ok) {
+      $('text').value = data.text;
+      updateCounter();
+      setStep(1, 'active');
+      clearError();
+    }
+  } catch { /* يبقى الحقل فارغاً */ }
+}
+
+function updateCounter() {
+  const length = $('text').value.length;
+  $('counter').textContent = `${length} / 4000 حرف`;
+}
+
+function render(data) {
+  const kpis = $('kpis');
+  const diffAmount = Math.abs(data.totalsDifference);
+  kpis.innerHTML = `
+    <div class="kpi"><div class="k">إجمالي الكشف</div><div class="v">${money(data.statement.closing)}<small>${data.currency}</small></div></div>
+    <div class="kpi"><div class="k">إجمالي الدفتر</div><div class="v">${money(data.ledger.closing)}<small>${data.currency}</small></div></div>
+    <div class="kpi ${diffAmount ? 'diff' : 'zero'}"><div class="k">فرق الرصيد</div><div class="v">${money(diffAmount)}<small>${diffAmount ? (data.totalsDifference > 0 ? 'الكشف أعلى' : 'الدفتر أعلى') : 'متطابق'}</small></div></div>
+    <div class="kpi ${data.differences.length ? 'diff' : 'zero'}"><div class="k">الفروق</div><div class="v">${data.differences.length}<small>من ${data.lines.length} بند</small></div></div>
+  `;
+
+  $('lineMeta').textContent = `${data.statement.lineCount} بند · مطابق ${data.matchedCount}`;
+  const tbody = $('lines').querySelector('tbody');
+  tbody.innerHTML = data.lines.map((line) => {
+    const [label, cls] = STATUS[line.status] ?? STATUS.matched;
+    return `<tr>
+      <td class="num">${line.date}</td>
+      <td>${escapeHtml(line.reference || '—')}</td>
+      <td>${escapeHtml(line.description)}</td>
+      <td class="num">${line.debit ? money(line.debit) : '—'}</td>
+      <td class="num">${line.credit ? money(line.credit) : '—'}</td>
+      <td><span class="tag ${cls}">${label}</span></td>
+    </tr>`;
+  }).join('');
+
+  const diffs = $('diffs');
+  const explainLabel = data.ai.explanationSource === 'gemini'
+    ? 'شرح المكوّن الذكي'
+    : 'شرح بقواعد النظام (تعذّر اتصال المكوّن الذكي)';
+  $('diffMeta').textContent = data.differences.length
+    ? `${data.differences.length} فروق تحتاج قراراً`
+    : 'لا فروق';
+  if (!data.differences.length) {
+    diffs.innerHTML = '<div class="empty-ok">متطابق تماماً — لا فروق بين الكشف والدفتر في هذه الفترة.</div>';
+  } else {
+    diffs.innerHTML = data.differences.map((diff) => {
+      const [label, cls] = STATUS[diff.type] ?? STATUS.statement_only;
+      const side = (value) => (value < 0 ? 'دائن' : 'مدين');
+      const amounts = diff.type === 'amount_mismatch'
+        ? `الكشف: ${money(Math.abs(diff.statementAmount))} ${side(diff.statementAmount)} · الدفتر: ${money(Math.abs(diff.ledgerAmount))} ${side(diff.ledgerAmount)} · الفرق: ${money(Math.abs(diff.delta))}`
+        : diff.type === 'statement_only'
+          ? `المبلغ: ${money(Math.abs(diff.statementAmount))} ${side(diff.statementAmount)} (غير مسجل في الدفتر)`
+          : `المبلغ: ${money(Math.abs(diff.ledgerAmount))} ${side(diff.ledgerAmount)} (غير مذكور في الكشف)`;
+      return `<div class="diff">
+        <div class="diff-h">
+          <b>${escapeHtml(diff.reference || 'بلا مرجع')} — ${escapeHtml(diff.description || '')}</b>
+          <span class="tag ${cls}">${label}</span>
+        </div>
+        <div class="line">${amounts}</div>
+        <div class="ai"><b>${explainLabel}:</b> ${escapeHtml(diff.explanation || '—')}<br /><b>الإجراء المقترح:</b> ${escapeHtml(diff.action || 'راجع المستند قبل الاعتماد.')}</div>
+      </div>`;
+    }).join('');
+  }
+
+  $('prompt').textContent = data.ai.prompt;
+  $('raw').textContent = JSON.stringify({ model: data.ai.model, extracted: data.ai.extracted }, null, 2);
+  $('results').classList.add('show');
+  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+$('text').addEventListener('input', updateCounter);
+$('sample').addEventListener('click', loadSample);
+
+$('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (state.busy) return;
+  clearError();
+  $('results').classList.remove('show');
+  const text = $('text').value.trim();
+  if (text.length < 30) return showError('الصق نص كشف المورد أولاً (30 حرفاً على الأقل).');
+
+  state.busy = true;
+  const button = $('run');
+  button.disabled = true;
+  const started = performance.now();
+  const ticker = setInterval(() => { $('timer').textContent = `${((performance.now() - started) / 1000).toFixed(1)} ثانية`; }, 100);
+  button.innerHTML = '<span class="spinner"></span> جارٍ الاستخراج والمطابقة…';
+  setStep(2, 'active');
+
+  try {
+    const response = await fetch('/demo/api/analyze', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        supplierId: $('supplier').value,
+        period: $('period').value,
+        text,
+      }),
+    });
+    const data = await response.json();
+    if (!data.ok) {
+      setStep(2, 'done');
+      showError(data.messageAr || 'تعذّر إكمال العملية.', data.details);
+      return;
+    }
+    setStep(4, 'active');
+    render(data);
+    setStep(4, 'done');
+  } catch (error) {
+    showError('انقطع الاتصال بالخادم. مدخلاتك محفوظة في الصفحة — أعد المحاولة.');
+  } finally {
+    clearInterval(ticker);
+    button.disabled = false;
+    button.textContent = 'شغّل المطابقة';
+    state.busy = false;
+  }
+});
+
+loadSample();
+</script>
+</body>
+</html>
