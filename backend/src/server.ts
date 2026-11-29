@@ -213,6 +213,12 @@ const PORT = Number(process.env.PORT ?? 3000);
 // HOST يبقى loopback افتراضياً (الوضع المحلي الآمن). في السحابة: إما وكيل HTTPS
 // على نفس الجهاز (يبقى 127.0.0.1) أو حاوية خلف موازن حمل (HOST=0.0.0.0).
 const HOST = process.env.HOST?.trim() || '127.0.0.1';
-app.listen(PORT, HOST, () => {
-  console.log(`✅ الخادم يعمل على http://${HOST}:${PORT} — /api/v1/health`);
-});
+
+// Vercel (serverless): يُستورد التطبيق كدالة ولا يُشغَّل منفذ.
+export default app;
+
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, HOST, () => {
+    console.log(`✅ الخادم يعمل على http://${HOST}:${PORT} — /api/v1/health`);
+  });
+}
