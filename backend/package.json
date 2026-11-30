@@ -1,9 +1,9 @@
-﻿{
+{
   "name": "reconciliation-backend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "ط®ط§ط¯ظ… ظ†ط¸ط§ظ… ظ…ط·ط§ط¨ظ‚ط© ظƒط´ظˆظپط§طھ ط§ظ„ط­ط³ط§ط¨ط§طھ â€” Express + TypeScript + PostgreSQL (ظ…ط¹ظ…ط§ط±ظٹط© ظ†ط¸ظٹظپط© D10)",
+  "description": "خادم نظام مطابقة كشوفات الحسابات — Express + TypeScript + PostgreSQL (معمارية نظيفة D10)",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
@@ -51,4 +51,3 @@
     "typescript": "~5.6.2"
   }
 }
-
