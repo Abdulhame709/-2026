@@ -153,6 +153,13 @@ export function LoginPage() {
           </Form.Item>
         </Form>
 
+        {/* الشريحة الرفيعة: صفحة مستقلة بلا تسجيل دخول — للتجربة السريعة قبل الدخول */}
+        <Typography.Paragraph style={{ textAlign: 'center', marginTop: 4, marginBottom: 0 }}>
+          <a href="/demo" target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>
+            جرّب الشريحة الرفيعة بلا تسجيل دخول ←
+          </a>
+        </Typography.Paragraph>
+
         <footer className="login-footer">
           <LanguageSwitch />
           <Typography.Text type="secondary" className="login-version">

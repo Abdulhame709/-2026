@@ -1,6 +1,7 @@
 import {
   AlertOutlined,
   DashboardOutlined,
+  ExperimentOutlined,
   FileSyncOutlined,
   FileTextOutlined,
   SettingOutlined,
@@ -23,6 +24,7 @@ const MENU_ITEMS: NonNullable<MenuProps['items']> = [
   { key: '/discrepancies', icon: <AlertOutlined />, label: 'الفروق' },
   { key: '/reports', icon: <FileTextOutlined />, label: 'التقارير والأرشيف' },
   { key: '/settings', icon: <SettingOutlined />, label: 'الإعدادات' },
+  { key: '/demo', icon: <ExperimentOutlined />, label: 'الشريحة الرفيعة (تجربة)' },
 ];
 
 const MENU_PATHS = MENU_ITEMS.map((item) => String(item!.key));
@@ -34,7 +36,14 @@ export function AppSidebar() {
   const activeKey =
     MENU_PATHS.find((path) => location.pathname.startsWith(path)) ?? '/dashboard';
 
-  const onMenuClick: MenuProps['onClick'] = ({ key }) => navigate(String(key));
+  const onMenuClick: MenuProps['onClick'] = ({ key }) => {
+    // الشريحة الرفيعة صفحة مستقلة تُخدَم من Netlify — تُفتح في تبويب جديد ولا تدخل موجّه SPA
+    if (key === '/demo') {
+      window.open('/demo', '_blank', 'noopener');
+      return;
+    }
+    navigate(String(key));
+  };
 
   return (
     <aside className="app-sidebar" aria-label="التنقل الرئيسي">
