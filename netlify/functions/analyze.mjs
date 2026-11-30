@@ -135,7 +135,8 @@ const EXPLANATION_SCHEMA = {
 
 async function callGemini({ prompt, schema, maxOutputTokens = 2048, timeoutMs = 20000 }) {
   const key = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  // gemini-2.5-flash أُوقف للمستخدمين الجدد؛ 3.5-flash-lite أسرع ويحافظ على ميزانية الدالة.
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   if (!key) {
     const error = new Error('GEMINI_API_KEY_MISSING');
     error.code = 'AI_NOT_CONFIGURED';
