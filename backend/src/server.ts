@@ -37,6 +37,7 @@ import { settingsRoutes, reasonAdminRoutes, backupsRoutes } from './api/routes/s
 import { BackupService } from './application/backup.service.js';
 import { SettingsRepository } from './infrastructure/repositories/settings.repository.js';
 import { DiscrepancyService } from './application/discrepancy.service.js';
+import { AiExplanationService } from './application/ai-explanation.service.js';
 import { RefMapRepository } from './infrastructure/repositories/refmap.repository.js';
 import { AdjustmentsRepository } from './infrastructure/repositories/adjustments.repository.js';
 import { TemplatesRepository } from './infrastructure/repositories/templates.repository.js';
@@ -92,6 +93,7 @@ const sessionService = new SessionService(pool, sessionsRepo, accountsRepo, matc
 const settingsRepo = new SettingsRepository(pool);
 const backupService = new BackupService(pool, auditRepo, backupStore, uploadStore);
 const discrepancyService = new DiscrepancyService(discrepanciesRepo, sessionsRepo, auditRepo, settingsRepo);
+const aiExplanationService = new AiExplanationService(discrepanciesRepo);
 const ocrService = new OcrService();
 const reportExportService = new ReportExportService({
   sessions: sessionService,
@@ -173,7 +175,7 @@ api.use('/accounts', accountsRoutes(partnerService));
 api.use('/import-templates', templatesRoutes(partnerService));
 api.use('/statements', statementsRoutes(statementService, matchingService, ocrService));
 api.use('/sessions', sessionsRoutes(sessionService, matchingService, reportExportService));
-api.use('/discrepancies', discrepanciesRoutes(discrepancyService));
+api.use('/discrepancies', discrepanciesRoutes(discrepancyService, aiExplanationService));
 api.use('/reason-codes', reasonCodesRoutes(discrepancyService));
 api.use('/reason-codes', reasonAdminRoutes(settingsRepo, auditRepo));
 api.use('/settings', settingsRoutes(settingsRepo, auditRepo));
