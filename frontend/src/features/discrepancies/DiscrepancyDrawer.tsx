@@ -1,4 +1,5 @@
-import { App, Button, Descriptions, Drawer, Empty, Input, List, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Descriptions, Drawer, Empty, Input, List, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { CurrencyBadge } from '@/shared/components/CurrencyBadge';
 import { DiscrepancyStatusTag } from '@/shared/components/StatusTags';
@@ -11,12 +12,19 @@ import {
   ageInDays,
   carryDiscrepancy,
   deleteComment,
+  explainDiscrepancy,
   listAssignees,
   listComments,
   listReasonCodes,
   updateDiscrepancy,
 } from './discrepanciesClient';
-import type { AssigneeUser, DiscrepancyComment, DiscrepancyFull, ReasonCode } from './discrepanciesClient';
+import type {
+  AssigneeUser,
+  DiscrepancyComment,
+  DiscrepancyExplanation,
+  DiscrepancyFull,
+  ReasonCode,
+} from './discrepanciesClient';
 import { DiscrepancyTypeTag, ageColor } from './discrepancyVisuals';
 
 /**
@@ -54,6 +62,9 @@ export function DiscrepancyDrawer({ row, onClose, onChanged }: DiscrepancyDrawer
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [newComment, setNewComment] = useState('');
   const [addingComment, setAddingComment] = useState(false);
+  const [ai, setAi] = useState<DiscrepancyExplanation | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     listReasonCodes().then(setReasons).catch(() => setReasons([]));
@@ -85,8 +96,23 @@ export function DiscrepancyDrawer({ row, onClose, onChanged }: DiscrepancyDrawer
       .catch(() => setOpenSessions([]));
   }, [row]);
 
-  // تصفير الملاحظة عند تبديل الفرق
-  useEffect(() => setResolutionNote(''), [row?.id]);
+  // تصفير الملاحظة والشرح الذكي عند تبديل الفرق
+  useEffect(() => {
+    setResolutionNote('');
+    setAi(null);
+    setAiError(null);
+  }, [row?.id]);
+
+  /** شرح الفرق بالمكوّن الذكي — تفسير لغوي فقط، والمطابقة تبقى حتمية بالقواعد */
+  const explain = () => {
+    if (!row) return;
+    setAiLoading(true);
+    setAiError(null);
+    explainDiscrepancy(row.id)
+      .then(setAi)
+      .catch((e: { messageAr?: string; message?: string }) => setAiError(e?.messageAr ?? 'تعذّر الحصول على الشرح الآن'))
+      .finally(() => setAiLoading(false));
+  };
 
   const age = useMemo(() => (row ? ageInDays(row.createdAt) : 0), [row]);
 
@@ -204,6 +230,51 @@ export function DiscrepancyDrawer({ row, onClose, onChanged }: DiscrepancyDrawer
           </Descriptions.Item>
         )}
       </Descriptions>
+
+      {/* ===== شرح بالذكاء الاصطناعي (Gemini): تفسير الفرق وإجراء مقترح — لا يغيّر أي مبلغ ===== */}
+      <div
+        style={{
+          marginTop: 16,
+          padding: 12,
+          border: '1px solid var(--color-border)',
+          borderRadius: 8,
+          background: 'var(--color-surface-alt, transparent)',
+        }}
+      >
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+          <Typography.Text strong>
+            <ThunderboltOutlined style={{ marginInlineEnd: 6 }} />
+            شرح بالذكاء الاصطناعي
+          </Typography.Text>
+          <Button size="small" type="primary" ghost loading={aiLoading} onClick={explain}>
+            {ai ? 'أعد الشرح' : 'اشرح هذا الفرق'}
+          </Button>
+        </Space>
+
+        {aiError && <Alert type="warning" showIcon message={aiError} style={{ marginTop: 8 }} />}
+
+        {ai ? (
+          <div style={{ marginTop: 8 }}>
+            <Typography.Paragraph style={{ marginBottom: 8 }}>{ai.explanation}</Typography.Paragraph>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              الإجراء المقترح:{' '}
+            </Typography.Text>
+            <Typography.Text>{ai.action}</Typography.Text>
+            <div style={{ marginTop: 8 }}>
+              <Tag color={ai.source === 'gemini' ? 'purple' : 'default'}>
+                {ai.source === 'gemini' ? `Gemini · ${ai.model ?? ''}` : 'قواعد التحقق (بديل)'}
+              </Tag>
+            </div>
+          </div>
+        ) : (
+          !aiLoading &&
+          !aiError && (
+            <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 6 }}>
+              يفسّر سبب الفرق ويقترح إجراءً محاسبياً — لا يغيّر أي مبلغ ولا قرار مطابقة.
+            </Typography.Text>
+          )
+        )}
+      </div>
 
       {/* ===== ملاحظات الفريق (Module 7): الجميع يعلّق — وتُطبع في تقرير الجلسة ===== */}
       <Typography.Title level={5} style={{ marginTop: 20, marginBottom: 8 }}>

@@ -1,9 +1,9 @@
-{
+﻿{
   "name": "reconciliation-backend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "خادم نظام مطابقة كشوفات الحسابات — Express + TypeScript + PostgreSQL (معمارية نظيفة D10)",
+  "description": "ط®ط§ط¯ظ… ظ†ط¸ط§ظ… ظ…ط·ط§ط¨ظ‚ط© ظƒط´ظˆظپط§طھ ط§ظ„ط­ط³ط§ط¨ط§طھ â€” Express + TypeScript + PostgreSQL (ظ…ط¹ظ…ط§ط±ظٹط© ظ†ط¸ظٹظپط© D10)",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
@@ -20,6 +20,7 @@
     "test:users": "npm run build && node tests/users-management.integration.mjs",
     "test:create-admin": "npm run build && node tests/admin-bootstrap.integration.mjs",
     "test:backup": "npm run build && node --test tests/backup-security.test.mjs",
+    "test:ai": "npm run build && node --test tests/ai-explanation.test.mjs",
     "test:backup-restore": "npm run build && node tests/backup-restore.integration.mjs",
     "test:file-store": "npm run build && node tests/file-store-db.integration.mjs",
     "typecheck": "tsc --noEmit"
@@ -50,3 +51,4 @@
     "typescript": "~5.6.2"
   }
 }
+

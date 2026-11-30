@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { DiscrepancyService } from '../../application/discrepancy.service.js';
+import type { AiExplanationService } from '../../application/ai-explanation.service.js';
 import { requireAuth, requireRole } from '../middleware/session.js';
 import { ERR } from '../../domain/errors.js';
 import { parseId, clientIp } from './shared.js';
@@ -9,6 +10,7 @@ import { parseId, clientIp } from './shared.js';
 /**
  * مسارات الفروق (Module 5 + تعليقات Module 7):
  * GET    /discrepancies?sessionId=&status=&accountId=  القائمة مع الفلاتر
+ * POST   /discrepancies/{id}/explain                   شرح ذكي للفرق (Gemini أو قواعد بديلة)
  * PATCH  /discrepancies/{id}                           حالة/مسؤول/سبب/ملاحظة
  * POST   /discrepancies/{id}/carry                     ترحيل لجلسة مفتوحة بنفس الحساب
  * GET    /discrepancies/{id}/comments                  تعليقات فرق (الجميع)
@@ -33,7 +35,7 @@ const commentSchema = z.object({
   body: z.string().trim().min(1, 'اكتب الملاحظة أولاً').max(2000, 'الملاحظة أطول من 2000 حرف — اختصرها أو قسّمها'),
 });
 
-export function discrepanciesRoutes(svc: DiscrepancyService): Router {
+export function discrepanciesRoutes(svc: DiscrepancyService, ai: AiExplanationService): Router {
   const router = Router();
   const canWrite = requireRole('admin', 'reconciler');
 
@@ -43,6 +45,11 @@ export function discrepanciesRoutes(svc: DiscrepancyService): Router {
     const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : undefined;
     const discrepancies = await svc.list({ sessionId, status, accountId });
     res.json({ discrepancies });
+  });
+
+  // شرح ذكي (Gemini) — تفسير لغوي فقط، لا يغيّر المطابقة ولا أي مبلغ.
+  router.post('/:id/explain', requireAuth, async (req: Request, res: Response) => {
+    res.json({ explanation: await ai.explain(parseId(req)) });
   });
 
   router.patch('/:id', requireAuth, canWrite, async (req: Request, res: Response) => {

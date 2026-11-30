@@ -64,6 +64,18 @@ export const updateDiscrepancy = (
   patch: { status?: DiscrepancyStatus; assigneeId?: number | null; reasonCodeId?: number | null; resolutionNote?: string | null },
 ) => api.patch<{ discrepancy: DiscrepancyFull }>(`/api/v1/discrepancies/${id}`, patch).then((r) => r.discrepancy);
 
+/** شرح الفرق بالذكاء الاصطناعي (Gemini) — تفسير فقط، لا يغيّر أي مبلغ أو حالة */
+export interface DiscrepancyExplanation {
+  discrepancyId: number;
+  explanation: string;
+  action: string;
+  source: 'gemini' | 'rules';
+  model: string | null;
+}
+
+export const explainDiscrepancy = (id: number) =>
+  api.post<{ explanation: DiscrepancyExplanation }>(`/api/v1/discrepancies/${id}/explain`, {}).then((r) => r.explanation);
+
 export const carryDiscrepancy = (id: number, targetSessionId: number) =>
   api.post<{ id: number; carriedToSessionId: number }>(`/api/v1/discrepancies/${id}/carry`, { targetSessionId });
 

@@ -29,6 +29,7 @@ jobs:
       - run: npm run test:import
       - run: npm run test:stage3
       - run: npm run test:backup
+      - run: npm run test:ai
 
   backend-integration:
     name: الخادم — تكامل على PostgreSQL مؤقت
